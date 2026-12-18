@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merry Christmas</title>
+<!-- Browser version of ChristBASHTree by Sergio Lepore (public domain, Unlicense):
+     https://github.com/sergiolepore/ChristBASHTree -->
+<style>
+  html, body { margin: 0; background: #0b0b0b; }
+  body { min-height: 100vh; box-sizing: border-box; padding: 24px 16px; display: flex; align-items: center; justify-content: center; }
+  main {
+    font: clamp(14px, 3.6vmin, 28px)/1.2 Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    text-align: center; color: #1fa83a;
+  }
+  #tree { white-space: pre; color: #17702b; }          /* before the lights come on */
+  .on #tree { color: #1fa83a; }
+  .trunk { color: #c9a227; }
+  .msg { color: #f04438; font-weight: bold; margin: 1.2em 0 0; }
+  .small { font-size: max(14px, .62em); line-height: 1.5; margin: .6em auto 0; max-width: 62ch; }
+  .clue { color: #f04438; }
+  .joke { color: #a3a3a3; }
+  #gate { font-size: max(16px, .7em); min-height: 5em; margin-top: 1.2em; }
+  form { display: flex; justify-content: center; gap: .5em; margin: 0; }
+  input, button, #gate a { font: inherit; padding: .45em .7em; border: 1px solid #1fa83a; border-radius: 0; background: #0b0b0b; color: #e8e8e8; }
+  input { width: 16ch; min-width: 0; }
+  button, #gate a { color: #50fa7b; cursor: pointer; }
+  #gate a { display: inline-block; text-decoration: none; }
+  button:hover, #gate a:hover { background: #12361b; }
+  :focus-visible { outline: 2px solid #ffe14d; outline-offset: 2px; }
+  #status { margin: .6em 0 0; min-height: 1.2em; color: #ffe14d; }
+</style>
+</head>
+<body>
+<main>
+<div id="tree" role="img" aria-label="Christmas tree, lights off"></div>
+<p class="msg">MERRY CHRISTMAS</p>
+<p class="small clue">Someone will need to go A-Puzzling to find the passphrase.</p>
+<div id="gate">
+  <form id="form">
+    <input id="word" type="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button>Enter</button>
+  </form>
+  <p id="status" role="status"></p>
+</div>
+<p class="small joke">(Get it?: As in 'Here We Go A-Puzzling...'?)</p>
+</main>
+
+<script>
+// ---- Change these ----
+// Paste the code from make-lock.html between the quotes. It holds your link, encrypted.
+const LOCK        = "LNF/og7/e8KUlrXJIW1zBrpGUCtWBYm61XYLUctiaf3ABBwKt6nLFe1UwnHGHgnnzyWph3Y7dhDpee8j2P8H5QouRS+BDdjaLH49EkFyXdOMc/C25eAt0YQdibxT";
+const WRONG_TEXT  = "That's not it. Keep on A-Puzzling.";
+const RIGHT_TEXT  = "You found it!";
+const LINK_TEXT   = "Continue";
+const ROWS        = 10;                  // height of the tree
+const LIGHTS      = 35;                  // lights on at once
+const SPEED_MS    = 60;                  // time between lights; lower is faster
+const COLORS      = ["#ff5555", "#50fa7b", "#ffe14d", "#5c9dff", "#ff79c6", "#5ce1e6", "#ffffff"];
+// ----------------------
+
+const tree = document.getElementById("tree");
+const spots = [];                        // places a light can appear
+
+function addRow(text, cls) {
+  const row = document.createElement("div");
+  if (cls) row.className = cls;
+  const cells = [...text].map(ch => {
+    const s = document.createElement("span");
+    s.textContent = ch;
+    row.append(s);
+    return s;
+  });
+  tree.append(row);
+  return cells;
+}
+
+for (let r = 0; r < ROWS; r++) {
+  addRow("*".repeat(2 * r + 1)).forEach((cell, i) => { if (i % 2) spots.push(cell); });
+}
+addRow("mWm", "trunk");
+addRow("mWm", "trunk");
+
+const lit = [];                          // oldest light first
+let step = 0;
+
+function addLight() {
+  const cell = spots[Math.floor(Math.random() * spots.length)];
+  const color = COLORS[step++ % COLORS.length];
+  cell.textContent = "o";
+  cell.style.color = color;
+  lit.push(cell);
+  if (lit.length > LIGHTS) {
+    const old = lit.shift();
+    if (!lit.includes(old)) { old.textContent = "*"; old.style.color = ""; }
+  }
+}
+
+function lightTree() {
+  document.body.classList.add("on");
+  tree.setAttribute("aria-label", "Christmas tree with colored lights");
+  for (let i = 0; i < LIGHTS; i++) addLight();
+  // Visitors who ask their device for less motion get a lit but still tree.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(addLight, SPEED_MS);
+}
+
+// Capitals, spaces and punctuation don't matter. make-lock.html uses the same rule.
+const tidy = w => w.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+async function openLock(word) {
+  const data = Uint8Array.from(atob(LOCK), c => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(tidy(word)), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: data.slice(0, 16), iterations: 600000 },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(16, 28) }, key, data.slice(28));
+  return new TextDecoder().decode(plain);
+}
+
+const form = document.getElementById("form"), word = document.getElementById("word");
+const status = document.getElementById("status"), button = form.querySelector("button");
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (button.disabled) return;
+  button.disabled = true;
+  status.textContent = "Checking...";
+  try {
+    const url = await openLock(word.value);
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = LINK_TEXT;
+    form.replaceWith(link);
+    status.textContent = RIGHT_TEXT;
+    link.focus();
+    lightTree();
+  } catch {
+    status.textContent = WRONG_TEXT;
+    word.select();
+  }
+  button.disabled = false;
+});
+</script>
+</body>
+</html>
